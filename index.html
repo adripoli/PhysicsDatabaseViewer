@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Physics Markscheme Search</title>
+<!-- KaTeX draws the maths. No internet? You just get the raw LaTeX instead. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="data.js"></script>
+<style>
+  :root {
+    --navy: #0f2a55; --green: #0e5a2a; --ink: #1b1d22; --dim: #626873;
+    --line: #e3e5ea; --bg: #f6f7f9; --sel: #e8eefb; --chip: #eef0f4;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif;
+         color: var(--ink); background: var(--bg); height: 100vh; display: flex; flex-direction: column; }
+  header { background: var(--navy); color: #fff; padding: 12px 20px; display: flex; gap: 16px;
+           align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 600; white-space: nowrap; }
+  .searchbox { flex: 1; min-width: 260px; display: flex; gap: 6px; }
+  #q { flex: 1; font: inherit; font-size: 16px; padding: 8px 12px; border: 0; border-radius: 6px; }
+  .btn { font: inherit; border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer;
+         background: rgba(255,255,255,.15); color: #fff; }
+  .btn:hover { background: rgba(255,255,255,.28); }
+  .filters { display: flex; gap: 8px; align-items: center; }
+  .seg { display: flex; background: rgba(255,255,255,.12); border-radius: 6px; padding: 2px; }
+  .seg button { font: inherit; font-size: 13px; border: 0; background: none; color: #cfd8ea;
+                padding: 4px 10px; border-radius: 4px; cursor: pointer; }
+  .seg button.on { background: #fff; color: var(--navy); font-weight: 600; }
+  .hint { font-size: 12.5px; color: var(--dim); padding: 6px 20px; border-bottom: 1px solid var(--line);
+          background: #fff; }
+  .hint code { background: var(--chip); padding: 0 4px; border-radius: 3px; }
+  main { flex: 1; display: flex; min-height: 0; }
+  #list { width: 44%; min-width: 320px; overflow-y: auto; border-right: 1px solid var(--line); background: #fff; }
+  #count { padding: 8px 16px; font-size: 13px; color: var(--dim); border-bottom: 1px solid var(--line);
+           position: sticky; top: 0; background: #fff; }
+  .row { padding: 9px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .row:hover { background: #fafbfc; }
+  .row.sel { background: var(--sel); }
+  .row .top { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+  .row .tag { font-weight: 600; }
+  .row .marks { margin-left: auto; color: var(--dim); }
+  .row .prev { color: #3b3f47; font-size: 14px; overflow: hidden; display: -webkit-box;
+               -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .badge { font-size: 11px; padding: 1px 6px; border-radius: 3px; color: #fff; background: var(--navy); }
+  .badge.mcq { background: var(--green); }
+  .more { display: block; width: calc(100% - 32px); margin: 12px 16px; padding: 8px; font: inherit;
+          border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer; }
+  #detail { flex: 1; overflow-y: auto; padding: 20px 28px 60px; }
+  #detail .empty { color: var(--dim); margin-top: 40px; text-align: center; }
+  .dh h2 { margin: 0 0 2px; font-size: 19px; }
+  .dh .meta { color: var(--dim); font-size: 13.5px; margin-bottom: 14px; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+  .tabs button { font: inherit; border: 0; background: none; padding: 8px 14px; cursor: pointer;
+                 color: var(--dim); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button.on { color: var(--navy); border-color: var(--navy); font-weight: 600; }
+  .tabs button:disabled { opacity: .4; cursor: default; }
+  .body { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px;
+          line-height: 1.75; }
+  .code { font-size: 12px; font-weight: 700; color: var(--green); background: #e6f2ea;
+          padding: 0 4px; border-radius: 3px; margin: 0 1px; }
+  mark { background: #fff1a8; padding: 0 1px; }
+  .raw { font-family: ui-monospace, Consolas, monospace; font-size: .92em; color: #5a2d82; }
+  @media (max-width: 800px) {
+    main { flex-direction: column; }
+    #list { width: 100%; min-width: 0; height: 45vh; border-right: 0; border-bottom: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Physics Markscheme Search</h1>
+  <div class="searchbox">
+    <input id="q" placeholder="Search question text… (empty = everything)" autocomplete="off" autofocus>
+    <button class="btn" data-ins="?" title="Empty box: matches any run of characters">□</button>
+    <button class="btn" data-ins="∫" title="Integral sign">∫</button>
+    <button class="btn" data-ins="Σ" title="Sum sign">Σ</button>
+  </div>
+  <div class="filters">
+    <div class="seg" id="dbSeg"></div>
+    <div class="seg" id="lvSeg">
+      <button data-v="" class="on">All levels</button>
+      <button data-v="A-Level">A-Level</button>
+      <button data-v="AS-Level">AS</button>
+    </div>
+  </div>
+</header>
+<div class="hint">
+  Searches the question text only, like the calculator. Case, spaces and round brackets are ignored,
+  so <code>2x+3</code> finds “2x + 3”. Use <code>?</code> (□) as an empty box that matches anything, e.g.
+  <code>v=?/t</code>. Hits near the start of a question come first. ↑/↓ to move through results, Esc clears.
+</div>
+<main>
+  <section id="list"><div id="count"></div><div id="rows"></div></section>
+  <section id="detail"><div class="empty">Pick a result to see the question and mark scheme.</div></section>
+</main>
+
+<script>
+// ---- data ---------------------------------------------------------------
+const DB = window.DB;
+if (!DB) document.body.innerHTML = '<p style="padding:20px">No data.js found. Run refresh.bat first.</p>';
+const E = DB.entries;
+const dbLabel = Object.fromEntries(DB.dbs.map(d => [d.key, d.label]));
+const dbRank = Object.fromEntries(DB.dbs.map((d, i) => [d.key, i]));
+
+// ---- paper tags, spelled out ------------------------------------------
+// The calculator only has room for "EAS1 June 2019". Here we've got space,
+// so say what the paper actually is. Display only - the data's untouched.
+const TAGS = {
+  AS1:   'AQA AS Paper 1 (7407/1)',
+  AS2:   'AQA AS Paper 2 (7407/2)',
+  P1:    'AQA A-level Paper 1 (7408/1)',
+  P2:    'AQA A-level Paper 2 (7408/2)',
+  LM1:   'AQA (old spec) Unit 1, PHYA1: Particles, Quantum Phenomena and Electricity',
+  LU2:   'AQA (old spec) Unit 2, PHYA2: Mechanics, Materials and Waves',
+  LU4:   'AQA (old spec) Unit 4, PHYA4: Fields and Further Mechanics',
+  PA01:  'AQA (legacy) Module 1, PA01: Particles, Radiation and Quantum Phenomena',
+  LM2:   'AQA (legacy) Module 2, PA02: Mechanics and Molecular Kinetic Theory',
+  LM3:   'AQA (legacy) Module 3, PA03: Current Electricity and Elastic Properties of Solids',
+  LM4:   'AQA (legacy) Module 4, PA04: Waves, Fields and Nuclear Energy',
+  EAS1:  'Edexcel AS Paper 1, Core Physics I (8PH0/01)',
+  EAS2:  'Edexcel AS Paper 2, Core Physics II (8PH0/02)',
+  EP1:   'Edexcel A-level Paper 1, Advanced Physics I (9PH0/01)',
+  EP2:   'Edexcel A-level Paper 2, Advanced Physics II (9PH0/02)',
+  IAL1:  'Edexcel IAL Unit 1 (old spec, WPH01)',
+  IAL2:  'Edexcel IAL Unit 2 (old spec, WPH02)',
+  IAL4:  'Edexcel IAL Unit 4 (old spec, WPH04)',
+  IAL5:  'Edexcel IAL Unit 5 (old spec, WPH05)',
+  IAL6:  'Edexcel IAL Unit 6 (old spec, WPH06)',
+  WPH11: 'Edexcel IAL Unit 1, Mechanics and Materials (WPH11)',
+  WPH12: 'Edexcel IAL Unit 2, Waves and Electricity (WPH12)',
+  WPH14: 'Edexcel IAL Unit 4, Further Mechanics, Fields and Particles (WPH14)',
+  WPH15: 'Edexcel IAL Unit 5, Thermodynamics, Radiation, Oscillations and Cosmology (WPH15)',
+  WPH16: 'Edexcel IAL Unit 6, Practical Skills in Physics II (WPH16)',
+  EQ1:   'Eduqas A-level Component 1, Newtonian Physics',
+  EQ2:   'Eduqas A-level Component 2, Electricity and the Universe',
+  EQ3:   'Eduqas A-level Component 3, Light, Nuclei and Options',
+  WJEC1: 'WJEC AS Unit 1, Motion, Energy and Matter',
+  WJEC2: 'WJEC AS Unit 2, Electricity and Light',
+  WJEC3: 'WJEC A2 Unit 3, Oscillations and Nuclei',
+  WJEC4: 'WJEC A2 Unit 4, Fields and Options',
+  OCRA1: 'OCR A AS Paper 1, Breadth in Physics (H156/01)',
+  OCRA2: 'OCR A AS Paper 2, Depth in Physics (H156/02)',
+  OCR1:  'OCR A A-level (H556)',
+  CIE1:  'Cambridge International Paper 1, Multiple Choice (9702)',
+  CIE21: 'Cambridge International Paper 2, AS Structured, Variant 1 (9702/21)',
+  CIE22: 'Cambridge International Paper 2, AS Structured, Variant 2 (9702/22)',
+  CIE23: 'Cambridge International Paper 2, AS Structured, Variant 3 (9702/23)',
+  CIE24: 'Cambridge International Paper 2, AS Structured, Variant 4 (9702/24)',
+  CIE41: 'Cambridge International Paper 4, A Level Structured, Variant 1 (9702/41)',
+  CIE42: 'Cambridge International Paper 4, A Level Structured, Variant 2 (9702/42)',
+  CIE44: 'Cambridge International Paper 4, A Level Structured, Variant 4 (9702/44)',
+};
+// "EAS1 June 2019" -> { name: "Edexcel AS Paper 1, ...", when: "June 2019" }.
+// Unknown tag? Just show it as-is.
+function paperInfo(paper) {
+  const sp = paper.indexOf(' ');
+  const tag = sp < 0 ? paper : paper.slice(0, sp);
+  const when = sp < 0 ? '' : paper.slice(sp + 1);
+  return TAGS[tag] ? { name: TAGS[tag], when, tag } : { name: paper, when: '', tag };
+}
+
+// ---- search, same rules as the calculator -------------------------------
+// The calculator's squash: INT/SUM become glyph bytes, bin spaces, newlines
+// and round brackets, lower-case it, and * counts as x (times).
+const WILD = '\u0001';
+function squash(s) {
+  s = s.replace(/∫/g, 'INT ').replace(/Σ/g, 'SUM ').replace(/×/g, '*');
+  let o = '';
+  for (let p = 0; p < s.length; p++) {
+    const c = s[p];
+    if ((s.startsWith('INT', p) || s.startsWith('SUM', p)) &&
+        (s[p + 3] === '[' || s[p + 3] === ' ' || p + 3 >= s.length)) {
+      o += s[p] === 'I' ? '\u0014' : '\u001c';
+      p += 2; continue;
+    }
+    if (c === ' ' || c === '\n' || c === '(' || c === ')') continue;
+    if (c === '*') { o += 'x'; continue; }
+    o += c >= 'A' && c <= 'Z' ? c.toLowerCase() : c;
+  }
+  return o;
+}
+// Typed text -> needle. Each ? is an empty box.
+function needle(text) {
+  return text.split('?').map(squash).join(WILD);
+}
+// Port of mathin_match: 0 = no hit, else 1 + where the hit starts.
+// Leftmost-first, so you get the earliest start.
+function match(hay, nd) {
+  let pos = 0, start = -1;
+  for (const seg of nd.split(WILD)) {
+    if (!seg) continue;
+    const f = hay.indexOf(seg, pos);
+    if (f < 0) return 0;
+    if (start < 0) start = f;
+    pos = f + seg.length;
+  }
+  return 1 + (start < 0 ? 0 : start);
+}
+
+// ---- state --------------------------------------------------------------
+const state = { db: '', level: '', results: [], shown: 0, sel: -1, view: 'question' };
+const PAGE = 200;
+const $ = id => document.getElementById(id);
+
+function runSearch() {
+  const nd = needle($('q').value);
+  const keep = e => (!state.db || e.db === state.db) && (!state.level || e.level === state.level);
+  let res;
+  if (!nd) {
+    // empty box = everything, database order
+    res = E.filter(keep);
+  } else {
+    const hits = [];
+    for (const e of E) {
+      if (!keep(e)) continue;
+      const at = match(e.s, nd);
+      if (at) hits.push([at, e]);
+    }
+    // Where it hit first, then database order - same tie-break as the calculator.
+    hits.sort((a, b) => a[0] - b[0] || dbRank[a[1].db] - dbRank[b[1].db] || a[1].i - b[1].i);
+    res = hits.map(h => h[1]);
+  }
+  state.results = res;
+  state.shown = Math.min(PAGE, res.length);
+  state.sel = res.length ? 0 : -1;
+  drawList();
+  drawDetail();
+}
+
+// ---- results list -------------------------------------------------------
+function esc(s) {
+  return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+function drawList() {
+  const r = state.results;
+  $('count').textContent = r.length === 0 ? 'No matches. Try a shorter or looser search.'
+    : `${r.length.toLocaleString()} result${r.length === 1 ? '' : 's'}`;
+  let h = '';
+  for (let k = 0; k < state.shown; k++) {
+    const e = r[k], p = paperInfo(e.paper);
+    h += `<div class="row${k === state.sel ? ' sel' : ''}" data-k="${k}">
+      <div class="top"><span class="badge ${e.db}">${e.db === 'mcq' ? 'MCQ' : 'Written'}</span>
+      <span class="tag" title="${esc(e.paper)}">${esc(p.name)}${p.when ? ' &middot; ' + esc(p.when) : ''}</span>
+      <span>Q${esc(e.q)}</span>
+      <span class="marks">[${e.marks}]</span></div>
+      <div class="prev">${esc(e.line)}</div></div>`;
+  }
+  if (state.shown < r.length)
+    h += `<button class="more" id="more">Show ${Math.min(PAGE, r.length - state.shown)} more
+          (${(r.length - state.shown).toLocaleString()} left)</button>`;
+  $('rows').innerHTML = h;
+  const m = $('more');
+  if (m) m.onclick = () => { state.shown = Math.min(state.shown + PAGE, r.length); drawList(); };
+}
+$('rows').addEventListener('click', ev => {
+  const row = ev.target.closest('.row');
+  if (!row) return;
+  select(+row.dataset.k);
+});
+function select(k, scroll) {
+  if (k < 0 || k >= state.results.length) return;
+  if (k >= state.shown) { state.shown = Math.min(k + PAGE, state.results.length); drawList(); }
+  const old = document.querySelector('.row.sel');
+  if (old) old.classList.remove('sel');
+  state.sel = k;
+  const row = document.querySelector(`.row[data-k="${k}"]`);
+  if (row) { row.classList.add('sel'); if (scroll) row.scrollIntoView({ block: 'nearest' }); }
+  drawDetail();
+}
+
+// ---- rendering the LaTeX ------------------------------------------------
+// $...$ is maths, \\ outside maths is a line break. KaTeX does the maths
+// if it loaded; otherwise you see the raw LaTeX in purple.
+function renderMath(m) {
+  if (window.katex) {
+    try { return katex.renderToString(m, { throwOnError: false, strict: false }); } catch (_) {}
+  }
+  return `<span class="raw">${esc(m)}</span>`;
+}
+function renderText(t, codes) {
+  let out = '', buf = '', inMath = false;
+  const flush = () => {
+    if (inMath) out += renderMath(buf);
+    else {
+      let h = esc(buf.replace(/\\%/g, '%').replace(/\\&/g, '&'));
+      // Mark codes like B1, M1, A1, dM1, IC3 get a little chip in schemes.
+      if (codes) h = h.replace(/\b(d?[BMAC]\d|IC\d+)\b/g, '<span class="code">$1</span>');
+      out += h;
+    }
+    buf = '';
+  };
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (c === '\\' && t[i + 1] === '$') { buf += inMath ? '\\$' : '$'; i++; continue; }
+    if (c === '$') { flush(); inMath = !inMath; continue; }
+    if (!inMath && c === '\\' && t[i + 1] === '\\') { flush(); out += '<br>'; i++; continue; }
+    buf += c;
+  }
+  flush();
+  return out;
+}
+
+// ---- detail pane --------------------------------------------------------
+function drawDetail() {
+  const e = state.results[state.sel];
+  if (!e) { $('detail').innerHTML = '<div class="empty">Nothing selected.</div>'; return; }
+  if (state.view === 'model' && !e.model) state.view = 'question';
+  const tabs = [['question', 'Question'], ['scheme', 'Mark scheme'], ['model', 'Model answer']];
+  const body = state.view === 'question' ? renderText(e.question)
+             : state.view === 'scheme' ? renderText(e.scheme, true)
+             : renderText(e.model);
+  const p = paperInfo(e.paper);
+  $('detail').innerHTML = `
+    <div class="dh"><h2>${esc(p.name)}</h2>
+    <div class="meta"><b>${esc(p.when || e.paper)} &middot; Q${esc(e.q)}</b> &middot; ${esc(e.topic)} &middot;
+      ${e.marks} mark${e.marks === 1 ? '' : 's'} &middot; ${esc(e.level)} &middot; ${esc(dbLabel[e.db])}
+      &middot; <span title="Tag used on the calculator">${esc(e.paper)}</span></div></div>
+    <div class="tabs">${tabs.map(([v, l]) =>
+      `<button data-v="${v}" class="${v === state.view ? 'on' : ''}"
+        ${v === 'model' && !e.model ? 'disabled title="No model answer for this one"' : ''}>${l}</button>`).join('')}</div>
+    <div class="body">${body}</div>`;
+  $('detail').querySelectorAll('.tabs button').forEach(b =>
+    b.onclick = () => { state.view = b.dataset.v; drawDetail(); });
+}
+
+// ---- controls -----------------------------------------------------------
+$('dbSeg').innerHTML = `<button data-v="" class="on">Both (${E.length.toLocaleString()})</button>` +
+  DB.dbs.map(d => `<button data-v="${d.key}">${d.key === 'mcq' ? 'MCQ' : d.label} (${d.count.toLocaleString()})</button>`).join('');
+function seg(id, key) {
+  $(id).addEventListener('click', ev => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    state[key] = b.dataset.v;
+    runSearch();
+  });
+}
+seg('dbSeg', 'db');
+seg('lvSeg', 'level');
+
+let timer;
+$('q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(runSearch, 120); });
+document.querySelectorAll('[data-ins]').forEach(b => b.onclick = () => {
+  const q = $('q'), a = q.selectionStart, z = q.selectionEnd;
+  q.value = q.value.slice(0, a) + b.dataset.ins + q.value.slice(z);
+  q.focus(); q.selectionStart = q.selectionEnd = a + b.dataset.ins.length;
+  runSearch();
+});
+document.addEventListener('keydown', ev => {
+  if (ev.key === 'ArrowDown') { ev.preventDefault(); select(state.sel + 1, true); }
+  else if (ev.key === 'ArrowUp') { ev.preventDefault(); select(state.sel - 1, true); }
+  else if (ev.key === 'Enter') { clearTimeout(timer); runSearch(); }
+  else if (ev.key === 'Escape') { $('q').value = ''; runSearch(); }
+});
+
+// KaTeX loads deferred; redraw once it's in so the first view gets real maths.
+window.addEventListener('load', drawDetail);
+runSearch();
+</script>
+</body>
+</html>
